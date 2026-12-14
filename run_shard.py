@@ -1,4 +1,4 @@
-import json, os, re, shutil, subprocess, sys, tarfile, time, zipfile
+import csv, json, os, shutil, subprocess, tarfile, time, zipfile
 
 SHARD_ID = int(os.environ.get("SHARD_ID", "0"))
 NUM_SHARDS = int(os.environ.get("NUM_SHARDS", "8"))
@@ -44,7 +44,6 @@ for b in [SOLVER, REFEREE, os.path.join(WORK, "elf_vault")]:
     if os.path.exists(b):
         os.chmod(b, 0o755)
 
-# Fallback build if glibc differs on runner
 chk = subprocess.run([REFEREE, "validate", PUZZLES, VAULT], text=True, capture_output=True)
 if chk.returncode != 0:
     print("Compiling Pure-Rust v4 from solver_rust_src.tar.gz...", flush=True)
@@ -61,19 +60,34 @@ if chk.returncode != 0:
 
 print(f"=== Shard {SHARD_ID}/{NUM_SHARDS} | CPUs={os.cpu_count()} | {chk.stdout.strip()} ===", flush=True)
 
-# Slice panels.json deterministically so all shards work on disjoint puzzles
+# Construire la liste des IDs du panel depuis puzzles.csv et prendre la tranche 1/NUM_SHARDS
 with open(PANELS_SRC) as f:
     panels = json.load(f)
-assert PANEL in panels, f"Panel {PANEL} introuvable dans {list(panels.keys())}"
-all_ids = panels[PANEL]
+
+if PANEL in panels and isinstance(panels[PANEL], list):
+    all_ids = panels[PANEL]
+else:
+    all_ids = []
+    with open(PUZZLES, newline="") as f:
+        for r in csv.DictReader(f):
+            bl = int(r["value_limit"]).bit_length()
+            if PANEL == "60B" and bl >= 60:
+                all_ids.append(r["id"])
+            elif PANEL == "50B" and 50 <= bl < 60:
+                all_ids.append(r["id"])
+            elif PANEL == "40B" and 40 <= bl < 50:
+                all_ids.append(r["id"])
+            elif PANEL == "ALL":
+                all_ids.append(r["id"])
+
+assert all_ids, f"Aucun puzzle trouvé pour le panel {PANEL}"
 my_ids = [pid for idx, pid in enumerate(all_ids) if idx % NUM_SHARDS == SHARD_ID]
-shard_panel_name = f"SHARD_{SHARD_ID}"
-panels[shard_panel_name] = my_ids
+panels["P20"] = my_ids
 SHARD_PANELS = os.path.join(WORK, "panels_shard.json")
 with open(SHARD_PANELS, "w") as f:
     json.dump(panels, f)
 
-print(f"Panel {PANEL}: {len(my_ids)}/{len(all_ids)} puzzles assignés à ce shard.", flush=True)
+print(f"Panel {PANEL}: {len(my_ids)}/{len(all_ids)} puzzles assignés au shard {SHARD_ID}.", flush=True)
 cand_path = os.path.join(OUT_DIR, f"cand_shard_{SHARD_ID}.csv")
 
 env = os.environ.copy()
@@ -81,9 +95,9 @@ env["RAYON_NUM_THREADS"] = str(os.cpu_count() or 4)
 
 t0 = time.time()
 if MODE == "fresh-synth":
-    cmd = [SOLVER, "fresh-synth", PUZZLES, VAULT, SHARD_PANELS, shard_panel_name, RESTARTS, SECS, cand_path]
+    cmd = [SOLVER, "fresh-synth", PUZZLES, VAULT, SHARD_PANELS, "P20", RESTARTS, SECS, cand_path]
 else:
-    cmd = [SOLVER, "triwalk-gof", PUZZLES, VAULT, SHARD_PANELS, shard_panel_name, SECS, cand_path]
+    cmd = [SOLVER, "triwalk-gof", PUZZLES, VAULT, SHARD_PANELS, "P20", SECS, cand_path]
 
 print("Running:", " ".join(cmd), flush=True)
 subprocess.run(cmd, env=env, check=False)
@@ -91,7 +105,6 @@ subprocess.run(cmd, env=env, check=False)
 if os.path.exists(cand_path) and os.path.getsize(cand_path) > 20:
     print(f"Shard {SHARD_ID} terminé en {(time.time()-t0)/60:.1f}m | candidat={os.path.getsize(cand_path)} bytes", flush=True)
 else:
-    # Write empty marker so artifact upload never fails
     with open(cand_path, "w") as f:
         f.write("")
     print(f"Shard {SHARD_ID} terminé en {(time.time()-t0)/60:.1f}m | aucune amélioration locale.", flush=True)
