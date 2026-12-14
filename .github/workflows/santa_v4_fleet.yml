@@ -1,4 +1,4 @@
-name: Santa 2026 Pure-Rust v4 Fleet
+name: Santa 2026 Pure-Rust v5 Fleet
 
 on:
   workflow_dispatch:
@@ -6,24 +6,26 @@ on:
       panel:
         description: 'Panel cible (60B, 50B, 40B)'
         required: true
-        default: '60B'
+        default: '50B'
         type: choice
         options:
-          - 60B
           - 50B
+          - 60B
           - 40B
       mode:
-        description: 'Moteur Pure-Rust'
+        description: 'Moteur Pure-Rust v5'
         required: true
-        default: 'triwalk-gof'
+        default: 'spine-chokudai'
         type: choice
         options:
+          - spine-chokudai
+          - ejection-tabu
           - triwalk-gof
           - fresh-synth
       secs_per_puzzle:
-        description: 'Secondes par puzzle (ex: 90.0 ou 180.0)'
+        description: 'Secondes par puzzle (ex: 30.0 pour spine-chokudai, 90.0 pour ejection-tabu)'
         required: true
-        default: '120.0'
+        default: '30.0'
         type: string
       auto_submit:
         description: 'Soumettre auto si gain >= 100 (<= 124367)'
@@ -46,7 +48,7 @@ jobs:
           python-version: '3.11'
       - name: Install Kaggle CLI
         run: pip install -q --upgrade kaggle six
-      - name: Run Pure-Rust v4 Shard ${{ matrix.shard }}
+      - name: Run Pure-Rust v5 Shard ${{ matrix.shard }}
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           SHARD_ID: ${{ matrix.shard }}
@@ -83,6 +85,6 @@ jobs:
         run: python3 merge_shards.py
       - uses: actions/upload-artifact@v4
         with:
-          name: merged-submission-v4
+          name: merged-submission-v5
           path: merged_submission.csv
           retention-days: 7
