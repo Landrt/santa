@@ -2,12 +2,12 @@ import csv, json, os, shutil, subprocess, tarfile, time, zipfile
 
 SHARD_ID = int(os.environ.get("SHARD_ID", "0"))
 NUM_SHARDS = int(os.environ.get("NUM_SHARDS", "8"))
-PANEL = os.environ.get("PANEL", "60B")
-MODE = os.environ.get("MODE", "triwalk-gof")
-SECS = os.environ.get("SECS_PER_PUZZLE", "90.0")
+PANEL = os.environ.get("PANEL", "50B")
+MODE = os.environ.get("MODE", "spine-chokudai")
+SECS = os.environ.get("SECS_PER_PUZZLE", "30.0")
 RESTARTS = os.environ.get("FRESH_RESTARTS", "4")
 
-WORK = os.path.abspath("work_v4")
+WORK = os.path.abspath("work_v5")
 COMP_DIR = os.path.join(WORK, "comp")
 DS_DIR = os.path.join(WORK, "ds")
 OUT_DIR = os.path.abspath("shard_out")
@@ -46,7 +46,7 @@ for b in [SOLVER, REFEREE, os.path.join(WORK, "elf_vault")]:
 
 chk = subprocess.run([REFEREE, "validate", PUZZLES, VAULT], text=True, capture_output=True)
 if chk.returncode != 0:
-    print("Compiling Pure-Rust v4 from solver_rust_src.tar.gz...", flush=True)
+    print("Compiling Pure-Rust v5 from solver_rust_src.tar.gz...", flush=True)
     src_dir = os.path.join(WORK, "rust_src")
     os.makedirs(src_dir, exist_ok=True)
     with tarfile.open(os.path.join(DS_DIR, "solver_rust_src.tar.gz"), "r:gz") as tf:
@@ -60,7 +60,6 @@ if chk.returncode != 0:
 
 print(f"=== Shard {SHARD_ID}/{NUM_SHARDS} | CPUs={os.cpu_count()} | {chk.stdout.strip()} ===", flush=True)
 
-# Construire la liste des IDs du panel depuis puzzles.csv et prendre la tranche 1/NUM_SHARDS
 with open(PANELS_SRC) as f:
     panels = json.load(f)
 
@@ -96,6 +95,10 @@ env["RAYON_NUM_THREADS"] = str(os.cpu_count() or 4)
 t0 = time.time()
 if MODE == "fresh-synth":
     cmd = [SOLVER, "fresh-synth", PUZZLES, VAULT, SHARD_PANELS, "P20", RESTARTS, SECS, cand_path]
+elif MODE == "spine-chokudai":
+    cmd = [SOLVER, "spine-chokudai", PUZZLES, VAULT, SHARD_PANELS, "P20", RESTARTS, SECS, cand_path]
+elif MODE == "ejection-tabu":
+    cmd = [SOLVER, "ejection-tabu", PUZZLES, VAULT, SHARD_PANELS, "P20", SECS, cand_path]
 else:
     cmd = [SOLVER, "triwalk-gof", PUZZLES, VAULT, SHARD_PANELS, "P20", SECS, cand_path]
 
