@@ -72,7 +72,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install Kaggle CLI
-        run: pip install -q --upgrade kaggle
+        run: pip install -q --upgrade kaggle six
       - uses: actions/download-artifact@v4
         with:
           path: all_shards
