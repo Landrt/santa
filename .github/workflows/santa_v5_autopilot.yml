@@ -1,0 +1,75 @@
+name: Santa 2026 v5 Autopilot (All 12 Variants 90s)
+
+on:
+  workflow_dispatch:
+    inputs:
+      secs_per_puzzle:
+        description: 'Secondes par puzzle (défaut 90.0)'
+        required: true
+        default: '90.0'
+        type: string
+      auto_submit:
+        description: 'Soumettre auto si gain cumulé >= 100 (<= 124367)'
+        required: true
+        default: true
+        type: boolean
+
+jobs:
+  solve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        mode: [spine-chokudai, ejection-tabu, triwalk-gof, fresh-synth]
+        panel: [50B, 60B, 40B]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Kaggle CLI
+        run: pip install -q --upgrade kaggle six
+      - name: Run v5 ${{ matrix.mode }} [${{ matrix.panel }}] shard ${{ matrix.shard }}
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          SHARD_ID: ${{ matrix.shard }}
+          NUM_SHARDS: 8
+          PANEL: ${{ matrix.panel }}
+          MODE: ${{ matrix.mode }}
+          SECS_PER_PUZZLE: ${{ inputs.secs_per_puzzle || '90.0' }}
+          FRESH_RESTARTS: '4'
+        run: python3 run_shard.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cand-${{ matrix.mode }}-${{ matrix.panel }}-s${{ matrix.shard }}
+          path: shard_out/cand_shard_${{ matrix.shard }}.csv
+          retention-days: 3
+
+  merge-and-verify:
+    needs: solve
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Kaggle CLI
+        run: pip install -q --upgrade kaggle six
+      - uses: actions/download-artifact@v4
+        with:
+          path: all_shards
+      - name: Merge ALL 96 shards, Dual-Verify & Submit if gain >= 100
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          AUTO_SUBMIT: ${{ inputs.auto_submit || 'true' }}
+        run: python3 merge_shards.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: merged-submission-autopilot-v5
+          path: merged_submission.csv
+          retention-days: 7
