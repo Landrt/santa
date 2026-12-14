@@ -1,0 +1,88 @@
+name: Santa 2026 Pure-Rust v4 Fleet
+
+on:
+  workflow_dispatch:
+    inputs:
+      panel:
+        description: 'Panel cible (60B, 50B, 40B)'
+        required: true
+        default: '60B'
+        type: choice
+        options:
+          - 60B
+          - 50B
+          - 40B
+      mode:
+        description: 'Moteur Pure-Rust'
+        required: true
+        default: 'triwalk-gof'
+        type: choice
+        options:
+          - triwalk-gof
+          - fresh-synth
+      secs_per_puzzle:
+        description: 'Secondes par puzzle (ex: 90.0 ou 180.0)'
+        required: true
+        default: '120.0'
+        type: string
+      auto_submit:
+        description: 'Soumettre auto si gain >= 100 (<= 124367)'
+        required: true
+        default: true
+        type: boolean
+
+jobs:
+  solve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Kaggle CLI
+        run: pip install -q --upgrade kaggle
+      - name: Run Pure-Rust v4 Shard ${{ matrix.shard }}
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          SHARD_ID: ${{ matrix.shard }}
+          NUM_SHARDS: 8
+          PANEL: ${{ inputs.panel }}
+          MODE: ${{ inputs.mode }}
+          SECS_PER_PUZZLE: ${{ inputs.secs_per_puzzle }}
+        run: python3 run_shard.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cand-shard-${{ matrix.shard }}
+          path: shard_out/cand_shard_${{ matrix.shard }}.csv
+          retention-days: 3
+
+  merge-and-verify:
+    needs: solve
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Kaggle CLI
+        run: pip install -q --upgrade kaggle
+      - uses: actions/download-artifact@v4
+        with:
+          path: all_shards
+      - name: Merge, Dual-Verify & Submit if gain >= 100
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          AUTO_SUBMIT: ${{ inputs.auto_submit }}
+        run: python3 merge_shards.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: merged-submission-v4
+          path: merged_submission.csv
+          retention-days: 7
